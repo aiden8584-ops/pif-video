@@ -422,6 +422,7 @@ input[type=date].in{min-height:54px}
 .cp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .cp-sl{height:46px;border:1.5px solid var(--line);background:#fff;border-radius:12px;font-size:15px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .cp-sl.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.cp-grid.one{grid-template-columns:repeat(3,1fr)}.cp-grid.one .cp-sl{font-size:16px}
 .cp-pick{margin-top:12px;font-size:14px;color:var(--sub);background:var(--bg);border-radius:12px;padding:10px 12px}.cp-pick b{color:var(--navy);font-weight:800}
 .cp-memo{width:100%;height:46px;margin-top:10px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;font-size:15px;font-family:inherit;outline:none}
 .cp-memo:focus{border-color:var(--navy)}
@@ -618,7 +619,7 @@ html.fz2 #vApp,html.fz2 #nav{zoom:1.25}
       <div class="help">로그인이 안 되면 학원 <a id="loginTel"></a></div>
       <div class="installSlot"></div>
       <div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" id="toAdmin">선생님 로그인</button></div>
-      <div class="ver">버전 12.01-1</div>
+      <div class="ver">버전 12.01-2</div>
     </form>
     <form class="sheet" id="adminForm" autocomplete="on" novalidate hidden>
       <h2 style="font-size:20px;font-weight:900;margin-bottom:16px">선생님 로그인</h2>
@@ -1092,14 +1093,17 @@ async function loadCP(){
   try { S.cp = await portal('clinicPolls'); } catch (e) { if (!S.cp) S.cp = []; }
   renderCP();
 }
+// 12-01 2차: 기본은 '오는 시각' 한 개만 (c.multi면 예전처럼 여러 칸), 고를 수 있는 마지막 시작 = c.last
+function cpLast(c){ return c.last != null ? c.last : c.end - c.step; }
+function cpMineText(c, slots){ return c.multi ? cpRanges(slots, c.step) : cpT(slots[0]) + ' 시작'; }
 function cpCard(c){
   const mine = c.mine || [], stu = S.role === 'student', ed = S.cpEdit && S.cpEdit.id === c.id;
   const head = '<div class="cp-top">' + (c.open ? '신청 받는 중 · ' + mdw(c.closesOn) + '까지' : '신청 마감') + '</div>' +
     '<h3>' + esc(md(c.date)) + '(' + wd(c.date) + ') 클리닉</h3>' +
-    '<div class="cp-sub">' + cpHour(c.start) + ' ~ ' + cpHour(c.end).replace(/^오[전후] /, '') + (c.note ? ' · ' + esc(c.note) : '') + '</div>';
+    '<div class="cp-sub">' + cpHour(c.start) + ' ~ ' + cpHour(c.end).replace(/^오[전후] /, '') + (c.multi ? '' : ' · ' + cpT(cpLast(c)) + '까지 시작') + (c.note ? ' · ' + esc(c.note) : '') + '</div>';
   if (!ed) {
     let h = '<div class="cpoll">' + head;
-    if (mine.length) h += '<div class="cp-mine"><span>' + (stu ? '내 신청' : '자녀 신청') + '</span><b>' + esc(cpRanges(mine, c.step)) + '</b>' + (c.memo ? '<em>' + esc(c.memo) + '</em>' : '') + '</div>';
+    if (mine.length) h += '<div class="cp-mine"><span>' + (stu ? '내 신청' : '자녀 신청') + '</span><b>' + esc(cpMineText(c, mine)) + '</b>' + (c.memo ? '<em>' + esc(c.memo) + '</em>' : '') + '</div>';
     else if (!stu) h += '<div class="cp-mine"><span>자녀 신청</span><b>아직 안 했어요</b></div>';
     if (stu && c.open) h += '<button type="button" class="cp-go" data-cp="edit" data-id="' + esc(c.id) + '">' + (mine.length ? '시간 고치기' : '시간 고르기') + '</button>';
     else if (stu && !mine.length) h += '<div class="cp-sub" style="margin-top:10px">신청이 마감됐어요. 학원에 말씀해 주세요.</div>';
@@ -1107,13 +1111,14 @@ function cpCard(c){
   }
   const E = S.cpEdit;
   let g = '';
-  for (let m = c.start; m + c.step <= c.end; m += c.step)
-    g += '<button type="button" class="cp-sl' + (E.slots.has(m) ? ' on' : '') + '" data-cp="slot" data-m="' + m + '" aria-pressed="' + E.slots.has(m) + '">' + cpT(m) + ' ~ ' + cpT(m + c.step) + '</button>';
+  for (let m = c.start; m <= cpLast(c) && m + c.step <= c.end; m += c.step)
+    g += '<button type="button" class="cp-sl' + (E.slots.has(m) ? ' on' : '') + '" data-cp="slot" data-m="' + m + '" aria-pressed="' + E.slots.has(m) + '">' + cpT(m) + (c.multi ? ' ~ ' + cpT(m + c.step) : '') + '</button>';
   return '<div class="card cp-edit">' +
     '<div class="meta">' + esc(md(c.date)) + '(' + wd(c.date) + ') 클리닉 · ' + esc(S.p ? S.p.name : '') + '</div>' +
-    '<h3 style="margin-top:2px">오실 시간을 골라 주세요</h3><div class="meta">여러 칸 고를 수 있어요</div>' +
-    '<div class="cp-grid">' + g + '</div>' +
-    '<div class="cp-pick">' + (E.slots.size ? '고른 시간 <b>' + esc(cpRanges([...E.slots], c.step)) + '</b>' : '아직 고른 시간이 없어요') + '</div>' +
+    (c.multi ? '<h3 style="margin-top:2px">오실 시간을 골라 주세요</h3><div class="meta">여러 칸 고를 수 있어요</div>'
+             : '<h3 style="margin-top:2px">몇 시에 오나요?</h3><div class="meta">오는 시각 하나를 골라 주세요 · ' + cpT(cpLast(c)) + '까지 시작</div>') +
+    '<div class="cp-grid' + (c.multi ? '' : ' one') + '">' + g + '</div>' +
+    '<div class="cp-pick">' + (E.slots.size ? (c.multi ? '고른 시간 ' : '오는 시각 ') + '<b>' + esc(cpMineText(c, [...E.slots].sort((x, y) => x - y))) + '</b>' : '아직 고르지 않았어요') + '</div>' +
     '<input class="cp-memo" id="cpMemo" maxlength="200" placeholder="하고 싶은 말 (안 써도 돼요)" value="' + esc(E.memo) + '">' +
     '<div class="btns"><button type="button" class="btn ghost" data-cp="cancel">닫기</button>' +
     '<button type="button" class="btn" data-cp="send"' + (E.busy ? ' disabled' : '') + '>' + (E.busy ? '보내는 중…' : (mine.length ? '고친 시간으로 신청' : '신청하기')) + '</button></div>' +
@@ -1143,10 +1148,15 @@ async function cpClick(b){
   const E = S.cpEdit; if (!E || E.busy) return;
   const c = (S.cp || []).find(x => x.id === E.id); if (!c) { S.cpEdit = null; renderCP(); return; }
   const memo = $('#cpMemo'); if (memo) E.memo = memo.value;
-  if (k === 'slot') { const m = +b.dataset.m; E.slots.has(m) ? E.slots.delete(m) : E.slots.add(m); renderCP(); return; }
+  if (k === 'slot') {
+    const m = +b.dataset.m;
+    if (E.slots.has(m)) E.slots.delete(m);
+    else { if (!c.multi) E.slots.clear(); E.slots.add(m); }     // 한 개만: 다른 시각을 누르면 바뀜
+    renderCP(); return;
+  }
   if (k === 'cancel') { S.cpEdit = null; renderCP(); return; }
   if (k === 'send') {
-    if (!E.slots.size) { toast('오실 시간을 한 칸 이상 골라 주세요'); return; }
+    if (!E.slots.size) { toast(c.multi ? '오실 시간을 한 칸 이상 골라 주세요' : '오는 시각을 골라 주세요'); return; }
     return cpSend(c, [...E.slots].sort((x, y) => x - y));
   }
   if (k === 'drop') {
