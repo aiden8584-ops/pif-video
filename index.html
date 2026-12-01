@@ -408,6 +408,23 @@ input[type=date].in{min-height:54px}
 .btn.navy{background:var(--navy)}.btn.ghost{background:var(--bg);color:var(--ink)}
 .btn:disabled{opacity:.55}
 .btns{display:flex;gap:8px;margin-top:12px}.btns .btn{margin:0;height:46px;font-size:15px}
+/* 클리닉 시간 신청 (12-01) */
+.cp-wrap{margin:10px 14px 0}
+.cpoll{background:var(--navy);color:#fff;border-radius:20px;padding:18px;margin-bottom:10px}
+.cpoll .cp-top{display:inline-block;font-size:12px;font-weight:700;background:rgba(255,255,255,.14);border-radius:999px;padding:3px 10px}
+.cpoll h3{font-size:19px;font-weight:900;letter-spacing:-.035em;margin-top:8px}
+.cpoll .cp-sub{font-size:13.5px;opacity:.8;margin-top:2px;word-break:keep-all}
+.cpoll .cp-mine{margin-top:12px;background:rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5}
+.cpoll .cp-mine span{display:block;font-size:12px;opacity:.7}.cpoll .cp-mine b{font-weight:800}
+.cpoll .cp-mine em{display:block;font-style:normal;font-size:12.5px;opacity:.75;margin-top:2px}
+.cp-go{width:100%;height:46px;margin-top:12px;border:0;border-radius:12px;background:#fff;color:var(--navy);font-size:15.5px;font-weight:800}
+.cp-edit h3{font-size:18px}
+.cp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.cp-sl{height:46px;border:1.5px solid var(--line);background:#fff;border-radius:12px;font-size:15px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.cp-sl.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.cp-pick{margin-top:12px;font-size:14px;color:var(--sub);background:var(--bg);border-radius:12px;padding:10px 12px}.cp-pick b{color:var(--navy);font-weight:800}
+.cp-memo{width:100%;height:46px;margin-top:10px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;font-size:15px;font-family:inherit;outline:none}
+.cp-memo:focus{border-color:var(--navy)}
 /* 온라인 시험 */
 .oxi{display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;gap:10px;font:inherit;color:inherit;cursor:pointer}.oxi h3{margin:0 0 2px}.oxi:disabled{opacity:.55}
 .badge.coral{background:var(--coral);color:#fff}
@@ -924,7 +941,7 @@ function logout(msg){
   if (S.token) post(PORTAL_API, 'logout', { token:S.token }).catch(()=>{});
   clearSess();
   stopTick(); try { if (player && player.destroy) player.destroy(); } catch(e){}
-  Object.assign(S, { token:null, p:null, vtoken:null, videos:[], vErr:'', vLoaded:false, files:null, cur:null, last:{name:'',last4:''} });
+  Object.assign(S, { token:null, p:null, vtoken:null, videos:[], vErr:'', vLoaded:false, files:null, cur:null, last:{name:'',last4:''}, cp:null, cpEdit:null, cpAt:0 });
   $('#inName').value = ''; $('#inPhone').value = ''; renderPin(); otpMode(false);
   $('#loginErr').textContent = msg || '';
   showView('vLogin');
@@ -1003,7 +1020,7 @@ function appShell(){
 let pRefreshing = false;
 async function refreshPortal(force){
   if (!S.token || !S.p || pRefreshing || document.visibilityState !== 'visible') return;
-  if (S.tab === 'tChange' || S.tab === 'tAsk') return;
+  if (S.tab === 'tChange' || S.tab === 'tAsk' || S.cpEdit) return;
   if (!force && Date.now() - (S.pAt || 0) < 30000) return;
   pRefreshing = true;
   try { const p = await portal('portal'); S.pAt = Date.now(); applyPortal(p, null); snapSet(p); } catch(e){} finally { pRefreshing = false; }
@@ -1034,6 +1051,7 @@ function applyPortal(p, startTab){
   $('#meWho').textContent = p.role === 'parent' ? p.name + ' 학부모님' : p.classes.join(', ');
   $('#meAvatar').textContent = initials(p.name);
   renderHome(); renderLessons(); renderScores();
+  if (Date.now() - (S.cpAt || 0) > 20000) loadCP();
   if (S.tab === 'tChange') renderChange(); else if (S.tab === 'tAsk') renderAsk(); else if (S.tab === 'tTools') renderTools();
   const want = S.startGo || startTab; S.startGo = '';
   if (want && want !== 'tHome' && want !== S.tab) go(want, want === startTab);
@@ -1050,6 +1068,90 @@ async function enterApp(startTab, pre){
     if (String(e.message).indexOf('SESSION_EXPIRED') >= 0) return;
     if (snap) toast('최신 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요');
     else $('#tHome').innerHTML = '<div class="empty">정보를 불러오지 못했어요.<br>' + esc(cleanMsg(e)) + '</div>';
+  }
+}
+
+/* ======================= 클리닉 시간 신청 (12-01) =======================
+   원장이 새 앱에서 연 신청(날짜·시작~끝·칸 간격) → 홈 맨 위 카드 → 학생이 칸을 골라 신청·고치기 (빈 칸으로 내면 취소)
+   학부모는 자녀 신청만 봄. 시각 = 0시부터 센 분 (780 = 오후 1:00) */
+S.cp = null; S.cpEdit = null; S.cpAt = 0;
+function cpT(m){ const h = Math.floor(m / 60) % 12 || 12; return h + ':' + String(m % 60).padStart(2, '0'); }
+function cpHour(m){ return (m >= 720 ? '오후 ' : '오전 ') + (m % 60 ? cpT(m) : ((Math.floor(m / 60) % 12 || 12) + '시')); }
+function cpRanges(slots, step){
+  const a = slots.slice().sort((x, y) => x - y), out = [];
+  for (let i = 0; i < a.length; i++) {
+    let st = a[i], en = a[i] + step;
+    while (i + 1 < a.length && a[i + 1] === en) { en += step; i++; }
+    out.push(cpT(st) + ' ~ ' + cpT(en));
+  }
+  return out.join(', ');
+}
+async function loadCP(){
+  if (!S.token) return;
+  S.cpAt = Date.now();
+  try { S.cp = await portal('clinicPolls'); } catch (e) { if (!S.cp) S.cp = []; }
+  renderCP();
+}
+function cpCard(c){
+  const mine = c.mine || [], stu = S.role === 'student', ed = S.cpEdit && S.cpEdit.id === c.id;
+  const head = '<div class="cp-top">' + (c.open ? '신청 받는 중 · ' + mdw(c.closesOn) + '까지' : '신청 마감') + '</div>' +
+    '<h3>' + esc(md(c.date)) + '(' + wd(c.date) + ') 클리닉</h3>' +
+    '<div class="cp-sub">' + cpHour(c.start) + ' ~ ' + cpHour(c.end).replace(/^오[전후] /, '') + (c.note ? ' · ' + esc(c.note) : '') + '</div>';
+  if (!ed) {
+    let h = '<div class="cpoll">' + head;
+    if (mine.length) h += '<div class="cp-mine"><span>' + (stu ? '내 신청' : '자녀 신청') + '</span><b>' + esc(cpRanges(mine, c.step)) + '</b>' + (c.memo ? '<em>' + esc(c.memo) + '</em>' : '') + '</div>';
+    else if (!stu) h += '<div class="cp-mine"><span>자녀 신청</span><b>아직 안 했어요</b></div>';
+    if (stu && c.open) h += '<button type="button" class="cp-go" data-cp="edit" data-id="' + esc(c.id) + '">' + (mine.length ? '시간 고치기' : '시간 고르기') + '</button>';
+    else if (stu && !mine.length) h += '<div class="cp-sub" style="margin-top:10px">신청이 마감됐어요. 학원에 말씀해 주세요.</div>';
+    return h + '</div>';
+  }
+  const E = S.cpEdit;
+  let g = '';
+  for (let m = c.start; m + c.step <= c.end; m += c.step)
+    g += '<button type="button" class="cp-sl' + (E.slots.has(m) ? ' on' : '') + '" data-cp="slot" data-m="' + m + '" aria-pressed="' + E.slots.has(m) + '">' + cpT(m) + ' ~ ' + cpT(m + c.step) + '</button>';
+  return '<div class="card cp-edit">' +
+    '<div class="meta">' + esc(md(c.date)) + '(' + wd(c.date) + ') 클리닉 · ' + esc(S.p ? S.p.name : '') + '</div>' +
+    '<h3 style="margin-top:2px">오실 시간을 골라 주세요</h3><div class="meta">여러 칸 고를 수 있어요</div>' +
+    '<div class="cp-grid">' + g + '</div>' +
+    '<div class="cp-pick">' + (E.slots.size ? '고른 시간 <b>' + esc(cpRanges([...E.slots], c.step)) + '</b>' : '아직 고른 시간이 없어요') + '</div>' +
+    '<input class="cp-memo" id="cpMemo" maxlength="200" placeholder="하고 싶은 말 (안 써도 돼요)" value="' + esc(E.memo) + '">' +
+    '<div class="btns"><button type="button" class="btn ghost" data-cp="cancel">닫기</button>' +
+    '<button type="button" class="btn" data-cp="send"' + (E.busy ? ' disabled' : '') + '>' + (E.busy ? '보내는 중…' : (mine.length ? '고친 시간으로 신청' : '신청하기')) + '</button></div>' +
+    (mine.length ? '<div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" data-cp="drop">신청 취소하기</button></div>' : '') +
+    '<p class="meta" style="text-align:center;margin-top:8px">' + mdw(c.closesOn) + '까지 고칠 수 있어요</p></div>';
+}
+function renderCP(){
+  const el = $('#cpSlot'); if (!el) return;
+  const L = (S.cp || []).filter(c => c.open || (c.mine || []).length);
+  el.innerHTML = L.length ? '<div class="cp-wrap">' + L.map(cpCard).join('') + '</div>' : '';
+}
+async function cpSend(c, slots){
+  const E = S.cpEdit; E.busy = true; renderCP();
+  try {
+    S.cp = await portal('clinicPollSubmit', { id:c.id, slots:slots, memo:E.memo });
+    S.cpEdit = null; renderCP();
+    toast(slots.length ? '클리닉 시간을 신청했어요' : '신청을 취소했어요');
+    const el = $('#cpSlot'); if (el) el.scrollIntoView({ block:'nearest' });
+  } catch (e) { E.busy = false; renderCP(); if (String(e.message).indexOf('SESSION_EXPIRED') < 0) toast(cleanMsg(e)); }
+}
+async function cpClick(b){
+  const k = b.dataset.cp;
+  if (k === 'edit') {
+    const c = (S.cp || []).find(x => x.id === b.dataset.id); if (!c) return;
+    S.cpEdit = { id:c.id, slots:new Set(c.mine || []), memo:c.memo || '', busy:false }; renderCP(); return;
+  }
+  const E = S.cpEdit; if (!E || E.busy) return;
+  const c = (S.cp || []).find(x => x.id === E.id); if (!c) { S.cpEdit = null; renderCP(); return; }
+  const memo = $('#cpMemo'); if (memo) E.memo = memo.value;
+  if (k === 'slot') { const m = +b.dataset.m; E.slots.has(m) ? E.slots.delete(m) : E.slots.add(m); renderCP(); return; }
+  if (k === 'cancel') { S.cpEdit = null; renderCP(); return; }
+  if (k === 'send') {
+    if (!E.slots.size) { toast('오실 시간을 한 칸 이상 골라 주세요'); return; }
+    return cpSend(c, [...E.slots].sort((x, y) => x - y));
+  }
+  if (k === 'drop') {
+    if (!(await askConfirm({ title:'클리닉 신청을 취소할까요?', msg:md(c.date) + '(' + wd(c.date) + ') 클리닉 신청이 지워져요.', ok:'신청 취소', cancel:'그대로 두기', icon:'🗓️', danger:true }))) return;
+    return cpSend(c, []);
   }
 }
 
@@ -1086,6 +1188,7 @@ function renderHome(){
   if (pins.length) h += '<div class="pinbar">' + pins.map(x =>
     '<button type="button" data-pin="' + x.i + '"><span class="pinmark">중요</span><b>' + esc(x.n.title || '공지') + '</b><i>›</i></button>').join('') + '</div>';
 
+  h += '<div id="cpSlot"></div>';     // 클리닉 시간 신청 (12-01)
   h += '<div class="stats">' + statBox(st.attend, '수업 출석률') + statBox(clinicAttend(p), '클리닉 참석률') + statBox(st.hw, '과제 완료율') + '</div>';
 
   h += '<div class="sec"><div class="pushSlot"></div>';
@@ -1129,8 +1232,12 @@ function renderHome(){
   renderInstall();
   renderPushCard();
   updateVidCta();
+  renderCP();
 }
+$('#tHome').addEventListener('input', e => { if (e.target.id === 'cpMemo' && S.cpEdit) S.cpEdit.memo = e.target.value; });
 $('#tHome').addEventListener('click', e => {
+  const cpb = e.target.closest('[data-cp]');
+  if (cpb) { cpClick(cpb); return; }
   const g = e.target.closest('[data-go]');
   if (g) { if (g.dataset.k) setLessonKind(g.dataset.k); go(g.dataset.go); return; }
   if (e.target.closest('#vidCta')) { go('tVideo'); return; }
