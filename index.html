@@ -619,7 +619,7 @@ html.fz2 #vApp,html.fz2 #nav{zoom:1.25}
       <div class="help">로그인이 안 되면 학원 <a id="loginTel"></a></div>
       <div class="installSlot"></div>
       <div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" id="toAdmin">선생님 로그인</button></div>
-      <div class="ver">버전 12.01-2</div>
+      <div class="ver">버전 12.02-1</div>
     </form>
     <form class="sheet" id="adminForm" autocomplete="on" novalidate hidden>
       <h2 style="font-size:20px;font-weight:900;margin-bottom:16px">선생님 로그인</h2>
@@ -954,6 +954,7 @@ function askConfirm(o){
     back.className = 'dlg-back';
     back.innerHTML = '<div class="dlg" role="dialog" aria-modal="true"><div class="ic' + (o.danger ? ' danger' : '') + '">' + (o.icon || '❔') + '</div>' +
       '<h3>' + esc(o.title || '') + '</h3>' + (o.msg ? '<p>' + esc(o.msg) + '</p>' : '') +
+      (o.warn ? '<p style="color:var(--bad);font-weight:700">' + esc(o.warn) + '</p>' : '') +
       '<div class="btns"><button class="btn ghost" data-a="0">' + esc(o.cancel || '취소') + '</button>' +
       '<button class="btn ' + (o.danger ? 'danger' : 'navy') + '" data-a="1">' + esc(o.ok || '확인') + '</button></div></div>';
     const done = v => { back.classList.remove('show'); document.removeEventListener('keydown', key); setTimeout(() => back.remove(), 200); res(v); };
@@ -2509,6 +2510,15 @@ $('#tChange').addEventListener('click', async e => {
     if (k.kind !== '결석' && !k.newTime) { err.textContent = '시간을 골라 주세요.'; return; }
     if (k.kind !== '결석' && isOff(k.newDate)) { err.textContent = '토·일은 휴원이에요. 다른 날을 골라 주세요.'; return; }
     if (k.reason.length < 2) { err.textContent = '사유를 적어 주세요.'; return; }
+    // 보내기 전 확인 (12-02: 오늘 클리닉을 옮기려다 2주 뒤 날짜를 눌러 보낸 일)
+    const ncs = S.p.nextClinics || [], t0 = todayIso(), oc = ncs.find(c => c.date === k.orig);
+    const ot = (oc && oc.time) || (S.p.schedule || {}).clinicTime || '';
+    const cm = k.kind === '추가등원' ? mdw(k.newDate) + ' ' + k.newTime + '에 추가로 와요.'
+      : k.kind === '결석' ? mdw(k.orig) + (ot ? ' ' + ot : '') + ' 클리닉을 빠져요.'
+      : mdw(k.orig) + (ot ? ' ' + ot : '') + ' 클리닉을 ' + mdw(k.newDate) + ' ' + k.newTime + '(으)로 옮겨요.';
+    const cw = k.kind !== '추가등원' && ncs[0] && ncs[0].date === t0 && k.orig !== t0
+      ? '오늘 ' + mdw(t0) + ' 클리닉은 그대로예요. 오늘은 와야 해요.' : '';
+    if (!(await askConfirm({ icon:'🗓', title:'이대로 신청할까요?', msg: cm, warn: cw, ok:'신청 보내기', cancel:'다시 고르기' }))) return;
     btn.disabled = true; btn.textContent = '보내는 중…';
     try {
       const r = await portal('changeRequest', { kind:k.kind, orig:k.orig, newDate:k.newDate, newTime:k.newTime, reason:k.reason });
