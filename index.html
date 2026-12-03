@@ -197,6 +197,32 @@
   .file .t b{display:block;font-size:14.5px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
   .file .t span{display:block;font-size:12px;color:var(--sub);margin-top:3px}
   .file .dl{flex:0 0 auto;font-size:12.5px;font-weight:800;color:var(--navy-2)}
+  .file .ic.au{background:#E6ECFA;color:var(--navy-2)}
+  /* 듣기 창 (mp3 — 받아쓰기용 앞뒤 옮기기·느리게) */
+  .ap{position:fixed;inset:0;z-index:9000;display:none;background:rgba(10,12,24,.55);align-items:flex-end;justify-content:center}
+  .ap.on{display:flex}
+  .ap .apc{width:100%;max-width:520px;background:var(--paper);border-radius:22px 22px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -6px 30px rgba(0,0,0,.18)}
+  .ap .aph{display:flex;align-items:flex-start;gap:10px}
+  .ap .aph b{flex:1;min-width:0;font-size:16.5px;font-weight:800;line-height:1.35;overflow-wrap:anywhere;padding-top:8px}
+  .ap .apx{flex:0 0 44px;height:44px;border-radius:50%;border:0;background:var(--bg);font-size:19px;font-weight:700;color:var(--ink)}
+  .ap .apm{display:flex;align-items:center;gap:14px;margin-top:14px}
+  .ap .app{flex:0 0 64px;height:64px;border-radius:50%;border:0;background:var(--navy);color:#fff;display:grid;place-items:center}
+  .ap .app svg{width:28px;height:28px;fill:#fff}
+  .ap .app:disabled{opacity:.45}
+  .ap .apr{flex:1;min-width:0}
+  .ap input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--navy);touch-action:none}
+  .ap .apt{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;font-weight:700}
+  .ap .aps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+  .ap .aps button,.ap .apv button{height:58px;border-radius:14px;border:1.5px solid var(--line);background:var(--paper);font-size:16.5px;font-weight:800;color:var(--navy);touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  .ap .aps button:active,.ap .apv button:active{background:var(--bg)}
+  .ap .aps button.fw{background:var(--bg)}
+  .ap .apv{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px;margin-top:8px;align-items:center}
+  .ap .apv span{font-size:13.5px;font-weight:700;color:var(--sub);padding:0 4px}
+  .ap .apv button{height:48px;font-size:15px}
+  .ap .apv button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+  .ap .apd{display:block;width:100%;margin-top:12px;background:none;border:0;padding:8px;font-size:13.5px;font-weight:700;color:var(--navy-2)}
+  .ap .ape{margin-top:12px;font-size:13.5px;color:var(--bad);text-align:center}
+  #toast{z-index:9500}
   .fgroup{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:10px}
   .fgroup h3{font-size:13px;font-weight:800;color:var(--sub);padding:12px 14px 4px}
 
@@ -619,7 +645,7 @@ html.fz2 #vApp,html.fz2 #nav{zoom:1.25}
       <div class="help">로그인이 안 되면 학원 <a id="loginTel"></a></div>
       <div class="installSlot"></div>
       <div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" id="toAdmin">선생님 로그인</button></div>
-      <div class="ver">버전 12.02-1</div>
+      <div class="ver">버전 12.03-1</div>
     </form>
     <form class="sheet" id="adminForm" autocomplete="on" novalidate hidden>
       <h2 style="font-size:20px;font-weight:900;margin-bottom:16px">선생님 로그인</h2>
@@ -1977,10 +2003,11 @@ function renderFiles(){
     if (!fs.length) return '';
     return '<div class="fgroup"><h3>' + esc(g.label) + '</h3>' + fs.map(f => {
       const pdf = /pdf/i.test(f.mime) || /\.pdf$/i.test(f.name);
+      const au = isAudio(f);
       const ext = (f.name.split('.').pop() || '').slice(0, 4).toUpperCase();
-      return '<button class="file" data-id="' + esc(f.id) + '"><div class="ic' + (pdf ? '' : ' etc') + '">' + esc(pdf ? 'PDF' : ext) + '</div>' +
+      return '<button class="file" data-id="' + esc(f.id) + '"' + (au ? ' data-au="1"' : '') + '><div class="ic' + (pdf ? '' : au ? ' au' : ' etc') + '">' + esc(pdf ? 'PDF' : au ? '듣기' : ext) + '</div>' +
         '<div class="t"><b>' + esc(f.name.replace(/\.pdf$/i, '')) + '</b><span>' + (f.sub ? esc(f.sub) + ' · ' : '') + esc(mdw(f.updated)) + ' · ' + size(f.size) + '</span></div>' +
-        '<span class="dl">받기</span></button>';
+        '<span class="dl">' + (au ? '▶ 듣기' : '받기') + '</span></button>';
     }).join('') + '</div>';
   }).join('');
   $('#fileBody').innerHTML = html || '<div class="empty">' + (q ? '찾는 자료가 없어요.' : '아직 올라온 자료가 없어요.') + '</div>';
@@ -1999,8 +2026,84 @@ function saveB64(r){
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   toast('내려받았어요: ' + r.name);
 }
+/* ---------- 듣기 창: mp3를 앱 안에서 (받아쓰기용 ◀1·3·5초, 5초▶, 0.75배) ---------- */
+function isAudio(f){ return /^audio\//i.test(f.mime || '') || /\.(mp3|m4a|aac|wav|ogg)$/i.test(f.name || ''); }
+const AP = (() => {
+  const PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>';
+  const el = document.createElement('div'); el.className = 'ap'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '듣기');
+  el.innerHTML = '<div class="apc"><div class="aph"><b></b><button type="button" class="apx" aria-label="닫기">✕</button></div>' +
+    '<div class="apm"><button type="button" class="app" aria-label="재생" disabled>' + PLAY + '</button>' +
+    '<div class="apr"><input type="range" min="0" max="0" step="0.1" value="0" aria-label="재생 위치" disabled><div class="apt"><span>0:00</span><span>0:00</span></div></div></div>' +
+    '<div class="aps"><button type="button" data-d="-1">◀ 1초</button><button type="button" data-d="-3">◀ 3초</button><button type="button" data-d="-5">◀ 5초</button><button type="button" class="fw" data-d="5">5초 ▶</button></div>' +
+    '<div class="apv"><span>속도</span><button type="button" data-r="0.75">0.75배</button><button type="button" data-r="1">보통</button></div>' +
+    '<div class="ape" hidden></div><button type="button" class="apd">휴대폰에 내려받기</button></div>';
+  document.body.appendChild(el);
+  const q = s => el.querySelector(s), au = new Audio(), btn = q('.app'), rg = q('.apr input'), tc = q('.apt span:first-child'), td = q('.apt span:last-child'), er = q('.ape');
+  au.preload = 'auto';
+  const CACHE = {}; let cur = null, isOpen = false, dragging = false, rate = 1, seq = 0;
+  try { rate = parseFloat(localStorage.getItem('pif_aprate')) === 0.75 ? 0.75 : 1; } catch(e){}
+  const fmt = t => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  const dur = () => (isFinite(au.duration) ? au.duration : 0);
+  function paint(){
+    btn.innerHTML = au.paused ? PLAY : PAUSE; btn.setAttribute('aria-label', au.paused ? '재생' : '멈춤');
+    if (!dragging) rg.value = au.currentTime; rg.max = dur() || 0;
+    tc.textContent = fmt(dragging ? rg.value : au.currentTime); td.textContent = fmt(dur());
+    el.querySelectorAll('.apv button').forEach(b => b.classList.toggle('on', parseFloat(b.dataset.r) === rate));
+  }
+  function setRate(r){ rate = r; au.playbackRate = r; au.defaultPlaybackRate = r; try { localStorage.setItem('pif_aprate', String(r)); } catch(e){} paint(); }
+  function seek(d){
+    if (!dur()) return;
+    au.currentTime = Math.max(0, Math.min(dur() - 0.05, au.currentTime + d));
+    if (d < 0 && au.paused) au.play().catch(() => {});      // 뒤로 = 다시 듣기 → 바로 재생
+    paint();
+  }
+  function err(m){ er.textContent = m; er.hidden = !m; }
+  async function open(id, name){
+    const my = ++seq; cur = { id, name };
+    q('.aph b').textContent = name; err(''); btn.disabled = true; rg.disabled = true;
+    au.pause(); au.removeAttribute('src'); au.load(); tc.textContent = '불러오는 중…'; td.textContent = '';
+    if (!isOpen) { isOpen = true; el.classList.add('on'); document.body.style.overflow = 'hidden'; try { history.pushState({ pif:'audio' }, ''); } catch(e){} }
+    try {
+      if (!CACHE[id]) { const r = await portal('download', { fileId:id }); CACHE[id] = { r, url: URL.createObjectURL(b64Blob(r.b64, r.mime || 'audio/mpeg')) }; }
+      if (my !== seq || !isOpen) return;
+      cur.r = CACHE[id].r; au.src = CACHE[id].url; au.playbackRate = rate; au.defaultPlaybackRate = rate;
+      btn.disabled = false; rg.disabled = false; paint();
+      try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title:name, artist:'PIF 학습실' }); } catch(e){}
+    } catch (ex) {
+      if (my !== seq) return;
+      if (String(ex.message).indexOf('SESSION_EXPIRED') >= 0) { close(); return; }
+      tc.textContent = ''; err('음성을 불러오지 못했어요. ' + cleanMsg(ex));
+    }
+  }
+  function close(fromPop){
+    if (!isOpen) return; isOpen = false; seq++; au.pause(); el.classList.remove('on'); document.body.style.overflow = '';
+    if (!fromPop && history.state && history.state.pif === 'audio') { try { history.back(); } catch(e){} }
+  }
+  btn.addEventListener('click', () => { if (au.paused) au.play().catch(ex => err('재생하지 못했어요. (' + ex.message + ')')); else au.pause(); });
+  el.querySelector('.aps').addEventListener('click', e => { const b = e.target.closest('button'); if (b) seek(parseFloat(b.dataset.d)); });
+  el.querySelector('.apv').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRate(parseFloat(b.dataset.r)); });
+  rg.addEventListener('input', () => { dragging = true; tc.textContent = fmt(rg.value); });
+  rg.addEventListener('change', () => { au.currentTime = parseFloat(rg.value) || 0; dragging = false; paint(); });
+  ['play','pause','timeupdate','loadedmetadata','durationchange','ended','seeked'].forEach(ev => au.addEventListener(ev, paint));
+  au.addEventListener('ratechange', () => { if (au.playbackRate !== rate) au.playbackRate = rate; });
+  au.addEventListener('error', () => { if (au.getAttribute('src')) err('이 휴대폰에서 재생하지 못했어요. 아래 "내려받기"로 들어 주세요.'); });
+  q('.apx').addEventListener('click', () => close(false));
+  el.addEventListener('click', e => { if (e.target === el) close(false); });
+  q('.apd').addEventListener('click', async () => {
+    if (!cur) return;
+    try { saveB64(cur.r || await portal('download', { fileId:cur.id })); } catch (ex) { toast(cleanMsg(ex)); }
+  });
+  try {                                                    // 이어폰·잠금 화면 버튼
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.setActionHandler('seekbackward', () => seek(-5));
+      navigator.mediaSession.setActionHandler('seekforward', () => seek(5));
+    }
+  } catch(e){}
+  return { open, close, isOpen: () => isOpen, _au: au };
+})();
 $('#fileBody').addEventListener('click', async e => {
   const b = e.target.closest('.file'); if (!b || b.dataset.busy) return;
+  if (b.dataset.au) { AP.open(b.dataset.id, b.querySelector('.t b').textContent); return; }
   const dl = b.querySelector('.dl'); b.dataset.busy = 1; dl.textContent = '받는 중…';
   try {
     saveB64(await portal('download', { fileId: b.dataset.id }));
@@ -2278,6 +2381,7 @@ $('#backBtn').addEventListener('click', () => { if (history.state && history.sta
 let lastBackAt = 0;
 window.addEventListener('popstate', e => {
   if (ZV.isOpen()) { ZV.close(true); return; }             // 사진 크게 보기 → 닫기만
+  if (AP.isOpen()) { AP.close(true); return; }             // 듣기 창 → 닫기만
   if (S.ad && !S.token) {                                 // 관리 화면: 두 번 누르면 나가기
     const st = e.state || {};
     if (st.pif === 'admin') return;
