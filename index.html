@@ -496,6 +496,11 @@ input[type=date].in{min-height:54px}
 .oxrev.ok>b:first-child{color:#1F7A44}.oxrev.bad>b:first-child{color:var(--bad)}
 .oxrevbtn{margin:4px 0 12px}
 .orow.flash{background:#FFF6D6;transition:background .3s}
+/* 가채점 서술형 (12.09-1) */
+.oess{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}.oess textarea{width:100%;min-height:64px;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px;font-family:inherit;resize:vertical}
+.oess textarea:disabled{background:#F3F4F6;color:#9AA0AC}.oessb{display:flex;gap:6px}.oessb button{flex:1;height:36px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-size:13px;font-weight:700;color:#5B6170}
+.oessb button.on{background:var(--navy,#2E3F69);border-color:var(--navy,#2E3F69);color:#fff}.oxselfnote{background:#FFF6D6;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.5;margin:8px 0 0}
+.orow.unk{background:#F6F7F9}.orow.unk .ochs{flex-wrap:nowrap;gap:4px}.orow.unk .omark{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25}.oesstxt{white-space:pre-wrap;word-break:break-word;font-size:14px}.oxkey{display:block;color:#1F7A44;font-size:12px;margin-top:2px;white-space:pre-wrap}
 .oxchk{position:fixed;inset:0;z-index:60;background:rgba(15,21,36,.5);display:flex;align-items:flex-end;justify-content:center}
 .oxchkb{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto}
 .oxchkb h3{margin:0 0 12px}.oxck{margin-bottom:12px}.oxck>b{display:block;font-size:14px;margin-bottom:6px}.oxck>b.bad{color:var(--bad)}.oxck>b.warn{color:var(--coral)}.oxck>b.star{color:#C98F00}
@@ -645,7 +650,7 @@ html.fz2 #vApp,html.fz2 #nav{zoom:1.25}
       <div class="help">로그인이 안 되면 학원 <a id="loginTel"></a></div>
       <div class="installSlot"></div>
       <div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" id="toAdmin">선생님 로그인</button></div>
-      <div class="ver">버전 12.03-1</div>
+      <div class="ver">버전 12.09-1</div>
     </form>
     <form class="sheet" id="adminForm" autocomplete="on" novalidate hidden>
       <h2 style="font-size:20px;font-weight:900;margin-bottom:16px">선생님 로그인</h2>
@@ -1492,10 +1497,14 @@ S.online = null; S.ox = null; let oxTick = null;
 const OX_KEY = id => 'pif_ox_' + id;
 function oxGet(id){ try { return JSON.parse(localStorage.getItem(OX_KEY(id)) || '{}'); } catch(e){ return {}; } }
 function oxSet(id, a){ try { localStorage.setItem(OX_KEY(id), JSON.stringify(a)); } catch(e){} }
+async function loadOnlineQuiet(){ try { S.online = await portal('online'); } catch (e) {} }
 async function loadOnline(){
   try { S.online = await portal('online'); } catch (e) { S.online = []; }
   renderOnline();
 }
+// 가채점 (12.09-1): 모름이 있으면 점수를 '12~16'으로
+function oxRange(r){ return r.hi != null && +r.hi !== +r.score ? r.score + '~' + r.hi : String(r.score); }
+const OX_ESS = { '@forgot':'기억 안 남', '@blank':'못 썼어요' };
 function renderOnline(){
   const box = $('#onlineBox'); if (!box || S.ox) return;
   const L = S.online || [];
@@ -1503,8 +1512,8 @@ function renderOnline(){
   const st = { todo:['풀기', 'coral'], doing:['이어서 풀기', 'coral'], done:['결과 보기', 'navy'], closed:['마감', ''] };
   box.innerHTML = '<div class="sec-t"><h2>온라인 시험</h2><span class="meta">' + L.filter(x => x.status === 'todo' || x.status === 'doing').length + '개 남음</span></div>' +
     L.map(x => '<button type="button" class="card oxi" data-ox="' + esc(x.id) + '"' + (x.status === 'closed' ? ' disabled' : '') + '>' +
-      '<div><h3>' + esc(x.title) + '</h3><div class="meta">' + x.nq + '문항' + (x.timeLimit ? ' · ' + x.timeLimit + '분' : '') + (x.closesOn ? ' · ' + mdw(x.closesOn) + '까지' : '') + '</div></div>' +
-      (x.status === 'done' ? '<div class="score">' + x.score + '<small>/' + x.max + '</small></div>' : '<span class="badge ' + (st[x.status][1] === 'coral' ? 'coral' : '') + '">' + st[x.status][0] + '</span>') +
+      '<div><h3>' + (x.mode === 'self' ? '<span class="badge coral" style="margin-right:4px">가채점</span>' : '') + esc(x.title) + '</h3><div class="meta">' + x.nq + '문항' + (x.timeLimit ? ' · ' + x.timeLimit + '분' : '') + (x.closesOn ? ' · ' + mdw(x.closesOn) + '까지' : '') + '</div></div>' +
+      (x.status === 'done' ? '<div class="score">' + oxRange(x) + '<small>/' + x.max + '</small></div>' : '<span class="badge ' + (st[x.status][1] === 'coral' ? 'coral' : '') + '">' + (x.mode === 'self' && x.status === 'todo' ? '올리기' : st[x.status][0]) + '</span>') +
       '</button>').join('');
 }
 document.addEventListener('click', async e => {
@@ -1512,7 +1521,7 @@ document.addEventListener('click', async e => {
   if (S.role !== 'student' && !(S.online || []).find(x => x.id === b.dataset.ox && x.status === 'done')) { toast('시험은 학생 로그인으로 볼 수 있어요'); return; }
   // 처음 푸는 시험이면 시작 전에 사용법 (11.19-5) — 시간은 '시험 시작'을 누른 뒤부터
   const it = (S.online || []).find(x => x.id === b.dataset.ox);
-  if (S.role === 'student' && it && it.status === 'todo' && !(await oxGuide(it))) return;
+  if (S.role === 'student' && it && it.status === 'todo' && it.mode !== 'self' && !(await oxGuide(it))) return;
   b.disabled = true;
   try { S.ox = await portal('onlineOpen', { id:b.dataset.ox }); S.oxDrift = Date.now() - Date.parse(S.ox.now); renderExam(); window.scrollTo(0,0); }
   catch (err) { toast(cleanMsg(err)); } finally { b.disabled = false; }
@@ -1711,8 +1720,8 @@ function oxX(){ const x = S.ox; let o = null; try { o = JSON.parse(localStorage.
   o = o || {}; o.star = o.star || []; o.x = o.x || {}; o.t = o.t || {}; o.out = o.out || 0; return o; }
 function oxXSave(o){ try { localStorage.setItem('pif_oxx_' + S.ox.id, JSON.stringify(o)); } catch (e) {} }
 const CIRC = '⓪①②③④⑤⑥⑦⑧⑨⑩';
-function oxShowAns(q, v){ v = String(v || '').trim(); if (!v) return '(안 씀)'; return q.k === 'short' ? v : v.split(/[,|]/).map(s => s.trim()).filter(Boolean).map(s => CIRC[+s] || s).join(''); }
-function oxDone(q, v){ const p = String(v || '').split(',').filter(Boolean); return q.k === 'short' ? !!String(v || '').trim() : p.length >= (q.m || 1); }
+function oxShowAns(q, v){ v = String(v || '').trim(); if (!v) return q.k === 'essay' || S.ox.mode === 'self' ? '(모름)' : '(안 씀)'; if (q.k === 'essay') return OX_ESS[v] || v; return q.k === 'short' ? v : v.split(/[,|]/).map(s => s.trim()).filter(Boolean).map(s => CIRC[+s] || s).join(''); }
+function oxDone(q, v){ const p = String(v || '').split(',').filter(Boolean); return q.k === 'short' || q.k === 'essay' ? !!String(v || '').trim() : p.length >= (q.m || 1); }
 // 머문 시간: 보는 문항이 바뀔 때·앱을 나갈 때·제출할 때 더함 (한 번에 30분까지)
 function oxTimeFlush(){
   const x = S.ox, s = S.oxSeen; if (!x || x.submittedAt || !s || !s.at) return;
@@ -1737,6 +1746,19 @@ function oxCropHTML(r, info){
   return '<div class="oxcrop" data-p="' + (r.p - 1) + '" data-r="' + [r.x0, r.y0, r.x1, r.y1].map(v => v.toFixed(1)).join(',') + '" style="aspect-ratio:' + rw.toFixed(1) + '/' + rh.toFixed(1) + '">' +
     '<img alt="" style="width:' + (pw / rw * 100).toFixed(3) + '%;margin-left:' + (-r.x0 / rw * 100).toFixed(3) + '%;margin-top:' + (-r.y0 / rw * 100).toFixed(3) + '%"></div>';
 }
+// 서술형 칸: 쓴 답 + [기억 안 남] [못 썼어요] (누르면 칸이 꺼짐, 다시 누르면 풀림)
+function oxEssHTML(q, v){
+  const mk = OX_ESS[v] ? v : '';
+  return '<div class="oess" data-oess="' + q.n + '"><textarea class="oinp" data-on="' + q.n + '" maxlength="400" placeholder="시험에서 쓴 답을 기억나는 대로 적어 주세요"' + (mk ? ' disabled' : '') + '>' + esc(mk ? '' : v) + '</textarea>' +
+    '<div class="oessb"><button type="button" data-oessv="@forgot" data-on="' + q.n + '"' + (mk === '@forgot' ? ' class="on"' : '') + '>🤔 기억 안 남</button>' +
+    '<button type="button" data-oessv="@blank" data-on="' + q.n + '"' + (mk === '@blank' ? ' class="on"' : '') + '>✋ 못 썼어요</button></div></div>';
+}
+// 제출 뒤 한 줄 표시 (가채점): 맞음·틀림·모름·서술형 점수
+function oxMarkHTML(q, d, key){
+  if (q.k === 'essay') return d && d.g != null ? (d.a === '@blank' ? '0점' : '<b>' + d.g + '</b>/' + q.p + '점') : '<span class="meta">' + (d && d.a === '@forgot' ? '모름' : '채점 전') + '</span>';
+  if (d && d.u) return '❔ 모름' + (key ? ' <small style="color:#1F7A44">정답 ' + esc(key) + '</small>' : '');
+  return d && d.ok ? '⭕' : '❌' + (key ? ' <small>정답 ' + esc(key) + '</small>' : '');
+}
 function oxZoom(){ try { return Math.min(2, Math.max(1, parseFloat(localStorage.getItem('pif_oxzoom')) || 1)); } catch (e) { return 1; } }
 function oxChoiceHTML(q, v, xs){
   const picks = String(v || '').split(',').filter(Boolean); let h = '<span class="ochs">';
@@ -1760,15 +1782,17 @@ function oxOneShow(pos){
   let h = '';
   if (rev) {
     const d = ((x.result && x.result.detail) || []).find(d => d.n === q.n), ok = !!(d && d.ok), key = x.key && x.key[q.n];
-    h = '<div class="oxrev ' + (ok ? 'ok' : 'bad') + '"><b>' + (ok ? '⭕ 맞음' : '❌ 틀림') + '</b><span>내 답 <b>' + esc(oxShowAns(q, v)) + '</b></span>' +
+    if (q.k === 'essay') h = '<div class="oxrev"><b>' + oxMarkHTML(q, d) + '</b><span class="oesstxt">내 답 <b>' + esc(oxShowAns(q, v)) + '</b></span>' + (key ? '<span class="oxkey">모범답안 ' + esc(key) + '</span>' : '') + '</div>';
+    else h = '<div class="oxrev ' + (d && d.u ? '' : ok ? 'ok' : 'bad') + '"><b>' + (d && d.u ? '❔ 모름' : ok ? '⭕ 맞음' : '❌ 틀림') + '</b><span>내 답 <b>' + esc(oxShowAns(q, v)) + '</b></span>' +
       (key ? '<span>정답 <b>' + esc(oxShowAns(q, q.k === 'short' ? key : key.replace(/ \/ /g, '|'))) + '</b></span>' : '') + '</div>';
-  } else if (q.k === 'short') h = '<input class="oinp" data-on="' + q.n + '" value="' + esc(v) + '" placeholder="답 쓰기" autocomplete="off">';
-  else h = oxChoiceHTML(q, v, o.x[q.n]) + '<p class="meta oxlp">번호를 길게 누르면 X (지우기)</p>';
+  } else if (q.k === 'essay') h = oxEssHTML(q, v);
+  else if (q.k === 'short') h = '<input class="oinp" data-on="' + q.n + '" value="' + esc(v) + '" placeholder="답 쓰기" autocomplete="off">';
+  else h = oxChoiceHTML(q, v, o.x[q.n]) + '<p class="meta oxlp">' + (x.mode === 'self' ? '시험에서 고른 번호를 눌러요 · 기억 안 나면 비워 두기' : '번호를 길게 누르면 X (지우기)') + '</p>';
   $('#oxAnsBox').innerHTML = h;
   $('#oxPrev').disabled = pos === 0;
   const last = pos === S.oxList.length - 1, nx = $('#oxNext');
   if (rev) { nx.textContent = '다음 ▶'; nx.disabled = last; nx.classList.remove('sub'); }
-  else { nx.textContent = last ? '제출하기' : '다음 ▶'; nx.classList.toggle('sub', last); }
+  else { nx.textContent = last ? (x.mode === 'self' ? '올리기' : '제출하기') : '다음 ▶'; nx.classList.toggle('sub', last); }
   oxStripSync();
   const c = $('#oxStrip [data-oxgo="' + pos + '"]'); if (c) c.scrollIntoView({ block:'nearest', inline:'center' });
   const top = $('#oxOne'); if (top && top.getBoundingClientRect().top < 0) window.scrollTo(0, window.scrollY + top.getBoundingClientRect().top - 60);
@@ -1810,18 +1834,21 @@ function oxOneInit(x){
 }
 function renderExam(){
   const x = S.ox, body = $('#scoreBody'); clearInterval(oxTick);
+  const self = x.mode === 'self';
   const done = !!x.submittedAt, mine = done ? (x.answers || {}) : Object.assign({}, x.answers || {}, oxGet(x.id));
   const det = {}; ((x.result && x.result.detail) || []).forEach(d => det[d.n] = d);
   const paper = !done && x.files && x.files.length, canOne = !!oxPdfFile(x) && S.oxNoOne !== x.id;
   const rev = done && S.oxRev && canOne;
   const one = (paper && canOne && oxMode() === 'one') || rev;
   const xo = done ? null : oxX();
-  const wrong = x.questions.map((q, i) => i).filter(i => !(det[x.questions[i].n] && det[x.questions[i].n].ok));
+  const wrong = x.questions.map((q, i) => i).filter(i => !(det[x.questions[i].n] && (det[x.questions[i].n].ok || det[x.questions[i].n].u)));
   S.oxList = rev && S.oxRev.only && wrong.length ? wrong : x.questions.map((q, i) => i);
   let h = '<button type="button" class="linkbtn" id="' + (rev ? 'oxRevBack' : 'oxBack') + '">' + (rev ? '← 채점 결과로' : '← 시험 목록으로') + '</button>' +
     '<div class="card"><h3>' + esc(x.title) + '</h3><div class="meta">' + x.questions.length + '문항' + (x.closesOn ? ' · ' + mdw(x.closesOn) + '까지' : '') + '</div>' +
-    (done ? '<div class="oxres"><div class="score">' + x.result.score + '<small>/' + x.result.max + '</small></div><div class="meta">맞힌 문항 ' +
-      ((x.result.detail || []).filter(d => d.ok).length) + '/' + x.questions.length + '</div></div>' : '') +
+    (done ? '<div class="oxres"><div class="score">' + oxRange(x.result) + '<small>/' + x.result.max + '</small></div><div class="meta">맞힌 문항 ' +
+      ((x.result.detail || []).filter(d => d.ok).length) + '/' + x.questions.length + (self && (x.result.detail || []).some(d => d.u) ? ' · 모름·채점 전이 있어 점수가 범위예요' : '') + '</div></div>' : '') +
+    (self && !done ? '<p class="oxselfnote">📝 실제 시험에서 <b>내가 고른 답</b>을 눌러 주세요. 기억 안 나는 문제는 비워 두면 돼요. 서술형은 쓴 답을 적거나 버튼을 눌러요. 마감 전까지 다시 고칠 수 있어요.</p>' : '') +
+    (self && done && oxCanEdit(x) ? '<button type="button" class="btn ghost" id="oxEdit" style="margin-top:8px">✏️ 답 고치기</button>' : '') +
     (!done && x.timeLimit && !paper ? '<div class="oxtimer" id="oxTimer"></div>' : '') + '</div>';
   if (one) {
     // 한 문제씩: 위 = 번호·★·남은 시간·번호 목록, 가운데 = 그 문제만 잘라서, 아래 = 답·이전/다음 (제출 뒤엔 내 답·정답)
@@ -1841,20 +1868,21 @@ function renderExam(){
       x.files.map(f => '<div class="oxpf" data-oxpf="' + esc(f.id) + '"></div>').join('') + '</div>' +
       '<div class="oxph" id="oxPh" aria-label="끌어서 시험지 칸 크기 조절"><i></i></div></div>' +
       (canOne ? '<button type="button" class="linkbtn oxmode" id="oxOneBtn">한 문제씩 보기</button>' : '');
-    h += '<div class="sec-t"><h2>' + (done ? '채점 결과' : '답안지') + '</h2>' + (done ? '' : '<span class="meta">고르면 바로 저장돼요 · 길게 누르면 X</span>') + '</div><div class="card omr">';
+    h += '<div class="sec-t"><h2>' + (done ? '채점 결과' : '답안지') + '</h2>' + (done ? '' : '<span class="meta">고르면 바로 저장돼요' + (self ? '' : ' · 길게 누르면 X') + '</span>') + '</div><div class="card omr">';
     x.questions.forEach(q => {
       const v = mine[q.n] || '', d = det[q.n];
       const m = q.m || 1, picks = String(v).split(',').filter(Boolean);   // m = 고를 개수 (11.19-1, '2개 고르면?' 문항 = '3,4')
-      h += '<div class="orow' + (done ? (d && d.ok ? ' ok' : ' bad') : '') + '" data-oxrow="' + q.n + '"><b>' + q.n + (m > 1 ? '<small class="om">' + m + '개</small>' : '') + '</b>';
-      if (q.k === 'short') h += done ? '<span class="oval">' + esc(v || '(안 씀)') + '</span>'
+      h += '<div class="orow' + (done ? (q.k === 'essay' || (d && d.u) ? ' unk' : d && d.ok ? ' ok' : ' bad') : '') + '" data-oxrow="' + q.n + '"><b>' + q.n + (m > 1 ? '<small class="om">' + m + '개</small>' : '') + (q.k === 'essay' ? '<small class="om">서술</small>' : '') + '</b>';
+      if (q.k === 'essay') h += done ? '<span class="oesstxt">' + esc(oxShowAns(q, v)) + (x.key && x.key[q.n] ? '<span class="oxkey">모범답안 ' + esc(x.key[q.n]) + '</span>' : '') + '</span>' : oxEssHTML(q, v);
+      else if (q.k === 'short') h += done ? '<span class="oval">' + esc(v || '(안 씀)') + '</span>'
         : '<input class="oinp" data-on="' + q.n + '" value="' + esc(v) + '" placeholder="답 쓰기" autocomplete="off">';
       else if (done) { h += '<span class="ochs">'; for (let i = 1; i <= q.c; i++) h += '<button type="button" class="och' + (picks.includes(String(i)) ? ' on' : '') + '" disabled>' + i + '</button>'; h += '</span>'; }
       else h += oxChoiceHTML(q, v, xo.x[q.n]);
       if (!done && xo.star.includes(q.n)) h += '<span class="omark">★</span>';
-      if (done) h += '<span class="omark">' + (d && d.ok ? '⭕' : '❌' + (x.key && x.key[q.n] ? ' <small>정답 ' + esc(x.key[q.n]) + '</small>' : '')) + '</span>';
+      if (done) h += '<span class="omark">' + (self ? oxMarkHTML(q, d, q.k === 'essay' ? null : x.key && x.key[q.n]) : d && d.ok ? '⭕' : '❌' + (x.key && x.key[q.n] ? ' <small>정답 ' + esc(x.key[q.n]) + '</small>' : '')) + '</span>';
       h += '</div>';
     });
-    h += '</div>' + (done ? '' : '<button type="button" class="btn" id="oxSubmit">제출하기</button><p class="meta" style="text-align:center;margin-top:8px">제출하면 고칠 수 없어요</p>');
+    h += '</div>' + (done ? '' : '<button type="button" class="btn" id="oxSubmit">' + (self ? '올리기' : '제출하기') + '</button><p class="meta" style="text-align:center;margin-top:8px">' + (self ? '마감 전까지 다시 고칠 수 있어요' : '제출하면 고칠 수 없어요') + '</p>');
     body.innerHTML = h;
     if (paper) oxPaperInit(x);
   }
@@ -1895,6 +1923,17 @@ document.addEventListener('pointerdown', e => { const c = e.target.closest('.och
 document.addEventListener('contextmenu', e => { const c = e.target.closest('.och[data-on]'); if (!c || !S.ox) return; e.preventDefault();
   if (c !== S.oxLPel || Date.now() - (S.oxLP || 0) > 800) oxToggleX(c); });
 function oxAns(){ const x = S.ox; return Object.assign({}, x.answers || {}, oxGet(x.id)); }
+function oxCanEdit(x){ const it = (S.online || []).find(o => o.id === x.id); return S.role === 'student' && x.mode === 'self' && (it ? it.canEdit : !x.closesOn || x.closesOn >= new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)); }
+document.addEventListener('click', e => {
+  if (!S.ox) return;
+  const b = e.target.closest('[data-oessv]');
+  if (b && !S.ox.submittedAt) { const a = oxAns(), n = b.dataset.on, q = S.ox.questions.find(x => String(x.n) === n);
+    a[n] = a[n] === b.dataset.oessv ? '' : b.dataset.oessv; oxSet(S.ox.id, a);
+    const box = document.querySelector('[data-oess="' + n + '"]'); if (box && q) box.outerHTML = oxEssHTML(q, a[n]);
+    oxStripSync(); return; }
+  // 가채점 다시 고치기: 낸 답을 그대로 두고 답안지로 (다시 올리면 새로 채점)
+  if (e.target.closest('#oxEdit')) { const x = S.ox; S.ox = Object.assign({}, x, { submittedAt:null, result:null, key:null }); S.oxRev = null; oxSet(x.id, Object.assign({}, x.answers || {})); renderExam(); window.scrollTo(0, 0); }
+});
 document.addEventListener('click', async e => {
   const c = e.target.closest('.och[data-on]');
   if (c && S.ox && !S.ox.submittedAt) {
@@ -1930,11 +1969,12 @@ function oxCheck(){
   const short = x.questions.filter(q => (q.m || 1) > 1 && String(a[q.n] || '').trim() && !oxDone(q, a[q.n]));
   const star = x.questions.filter(q => o.star.includes(q.n));
   const grp = (t, l, cls) => l.length ? '<div class="oxck"><b class="' + cls + '">' + t + ' ' + l.length + '</b><div>' + l.map(q => '<button type="button" data-oxck="' + q.n + '">' + q.n + '</button>').join('') + '</div></div>' : '';
-  const body = grp('안 푼 문제', blank, 'bad') + grp('덜 고른 문제', short, 'warn') + grp('★ 다시 보기로 표시', star, 'star');
+  const self = x.mode === 'self';
+  const body = grp(self ? '비운 문제 (모름으로 계산)' : '안 푼 문제', blank, 'bad') + grp('덜 고른 문제', short, 'warn') + grp('★ 다시 보기로 표시', star, 'star');
   return new Promise(res => {
     const d = document.createElement('div'); d.className = 'oxchk';
-    d.innerHTML = '<div class="oxchkb"><h3>📝 제출하기 전에 확인</h3>' + (body || '<p class="oxck-ok">모든 문제에 답했어요 👍</p>') +
-      '<p class="meta">번호를 누르면 그 문제로 가요. 제출하면 고칠 수 없어요.</p><div class="btns"><button type="button" class="btn ghost" data-oxk="0">돌아가기</button><button type="button" class="btn" data-oxk="1">제출</button></div></div>';
+    d.innerHTML = '<div class="oxchkb"><h3>📝 ' + (self ? '올리기' : '제출하기') + ' 전에 확인</h3>' + (body || '<p class="oxck-ok">모든 문제에 답했어요 👍</p>') +
+      '<p class="meta">번호를 누르면 그 문제로 가요. ' + (self ? '마감 전까지 다시 고칠 수 있어요.' : '제출하면 고칠 수 없어요.') + '</p><div class="btns"><button type="button" class="btn ghost" data-oxk="0">돌아가기</button><button type="button" class="btn" data-oxk="1">' + (self ? '올리기' : '제출') + '</button></div></div>';
     document.body.appendChild(d); document.body.style.overflow = 'hidden';
     const close = v => { d.remove(); document.body.style.overflow = ''; res(v); };
     d.addEventListener('click', e => {
@@ -1953,7 +1993,7 @@ async function oxSubmit(auto){
   const a = oxAns(), o = oxX();
   const btn = $('#oxSubmit') || $('#oxNext'); if (btn) { btn.disabled = true; btn.textContent = '채점 중…'; }
   try { S.ox = await portal('onlineSubmit', { id:x.id, answers:Object.assign({}, a, { _meta:{ t:o.t, out:o.out } }) });
-    try { localStorage.removeItem(OX_KEY(x.id)); localStorage.removeItem('pif_oxx_' + x.id); } catch(e){} S.oxSeen = null; S.oxRev = null; renderExam(); window.scrollTo(0,0); toast('제출했어요'); }
+    try { localStorage.removeItem(OX_KEY(x.id)); localStorage.removeItem('pif_oxx_' + x.id); } catch(e){} S.oxSeen = null; S.oxRev = null; renderExam(); window.scrollTo(0,0); toast(S.ox.mode === 'self' ? '올렸어요. 고마워요!' : '제출했어요'); loadOnlineQuiet(); }
   catch (err) { toast(cleanMsg(err)); if (btn) { btn.disabled = false; btn.textContent = '제출하기'; } }
 }
 
