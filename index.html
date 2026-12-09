@@ -650,7 +650,7 @@ html.fz2 #vApp,html.fz2 #nav{zoom:1.25}
       <div class="help">로그인이 안 되면 학원 <a id="loginTel"></a></div>
       <div class="installSlot"></div>
       <div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" id="toAdmin">선생님 로그인</button></div>
-      <div class="ver">버전 12.09-2</div>
+      <div class="ver">버전 12.09-3</div>
     </form>
     <form class="sheet" id="adminForm" autocomplete="on" novalidate hidden>
       <h2 style="font-size:20px;font-weight:900;margin-bottom:16px">선생님 로그인</h2>
@@ -1766,7 +1766,7 @@ function oxEssHTML(q, v){
 }
 // 제출 뒤 한 줄 표시 (가채점): 맞음·틀림·모름·서술형 점수
 function oxMarkHTML(q, d, key){
-  if (q.k === 'essay') return d && d.g != null ? (d.a === '@blank' ? '0점' : '<b>' + d.g + '</b>/' + q.p + '점') : '<span class="meta">' + (d && d.a === '@forgot' ? '모름' : '채점 전') + '</span>';
+  if (q.k === 'essay') return d && d.g != null ? (d.a === '@blank' ? '0점' : '<b>' + d.g + (d.g2 != null ? '~' + d.g2 : '') + '</b>/' + q.p + '점') : '<span class="meta">' + (d && d.a === '@forgot' ? '모름' : '채점 전') + '</span>';
   if (d && d.u) return '❔ 모름' + (key ? ' <small style="color:#1F7A44">정답 ' + esc(key) + '</small>' : '');
   return d && d.ok ? '⭕' : '❌' + (key ? ' <small>정답 ' + esc(key) + '</small>' : '');
 }
