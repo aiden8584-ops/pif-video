@@ -650,7 +650,7 @@ html.fz2 #vApp,html.fz2 #nav{zoom:1.25}
       <div class="help">로그인이 안 되면 학원 <a id="loginTel"></a></div>
       <div class="installSlot"></div>
       <div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" id="toAdmin">선생님 로그인</button></div>
-      <div class="ver">버전 12.09-3</div>
+      <div class="ver">버전 12.16-1</div>
     </form>
     <form class="sheet" id="adminForm" autocomplete="on" novalidate hidden>
       <h2 style="font-size:20px;font-weight:900;margin-bottom:16px">선생님 로그인</h2>
@@ -2091,7 +2091,7 @@ const AP = (() => {
   document.body.appendChild(el);
   const q = s => el.querySelector(s), au = new Audio(), btn = q('.app'), rg = q('.apr input'), tc = q('.apt span:first-child'), td = q('.apt span:last-child'), er = q('.ape');
   au.preload = 'auto';
-  const CACHE = {}; let cur = null, isOpen = false, dragging = false, rate = 1, seq = 0;
+  const CACHE = {}; let cur = null, again = 0, isOpen = false, dragging = false, rate = 1, seq = 0;
   try { rate = parseFloat(localStorage.getItem('pif_aprate')) === 0.75 ? 0.75 : 1; } catch(e){}
   const fmt = t => { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const dur = () => (isFinite(au.duration) ? au.duration : 0);
@@ -2109,13 +2109,32 @@ const AP = (() => {
     paint();
   }
   function err(m){ er.textContent = m; er.hidden = !m; }
+  async function whole(id){ const r = await portal('download', { fileId:id }); return { r, url: URL.createObjectURL(b64Blob(r.b64, r.mime || 'audio/mpeg')) }; }
+  // 듣다가 주소가 끝났거나 끊기면: 새 주소로 한 번, 그래도 안 되면 통째로 받아 듣던 자리부터
+  async function retry(){
+    const my = seq, id = cur.id, at = au.currentTime, was = !au.paused; again++;
+    try {
+      const c = again === 1 ? { url: (await portal('audioUrl', { fileId:id, again:1 })).url, at: Date.now() } : await whole(id);
+      if (my !== seq || !isOpen) return;
+      CACHE[id] = c; cur.r = c.r; au.src = c.url; au.playbackRate = rate;
+      if (at) au.addEventListener('loadedmetadata', () => { au.currentTime = at; }, { once:true });
+      if (was) au.play().catch(() => {});
+    } catch (ex) { if (my === seq) { if (again < 2 && navigator.onLine !== false) return retry(); err('음성을 불러오지 못했어요. ' + cleanMsg(ex)); } }
+  }
   async function open(id, name){
     const my = ++seq; cur = { id, name };
     q('.aph b').textContent = name; err(''); btn.disabled = true; rg.disabled = true;
     au.pause(); au.removeAttribute('src'); au.load(); tc.textContent = '불러오는 중…'; td.textContent = '';
     if (!isOpen) { isOpen = true; el.classList.add('on'); document.body.style.overflow = 'hidden'; try { history.pushState({ pif:'audio' }, ''); } catch(e){} }
     try {
-      if (!CACHE[id]) { const r = await portal('download', { fileId:id }); CACHE[id] = { r, url: URL.createObjectURL(b64Blob(r.b64, r.mime || 'audio/mpeg')) }; }
+      // 12.16-1: 주소만 받아 받으면서 바로 재생 (주소는 6시간짜리라 5시간 지나면 새로). 안 되면 예전처럼 통째로
+      let c = CACHE[id];
+      if (!c || (c.at && Date.now() - c.at > 5 * 3600e3)) {
+        try { c = { url: (await portal('audioUrl', { fileId:id })).url, at: Date.now() }; }
+        catch (ex) { if (String(ex.message).indexOf('SESSION_EXPIRED') >= 0) throw ex; c = await whole(id); }
+        CACHE[id] = c;
+      }
+      again = 0;
       if (my !== seq || !isOpen) return;
       cur.r = CACHE[id].r; au.src = CACHE[id].url; au.playbackRate = rate; au.defaultPlaybackRate = rate;
       btn.disabled = false; rg.disabled = false; paint();
@@ -2137,7 +2156,9 @@ const AP = (() => {
   rg.addEventListener('change', () => { au.currentTime = parseFloat(rg.value) || 0; dragging = false; paint(); });
   ['play','pause','timeupdate','loadedmetadata','durationchange','ended','seeked'].forEach(ev => au.addEventListener(ev, paint));
   au.addEventListener('ratechange', () => { if (au.playbackRate !== rate) au.playbackRate = rate; });
-  au.addEventListener('error', () => { if (au.getAttribute('src')) err('이 휴대폰에서 재생하지 못했어요. 아래 "내려받기"로 들어 주세요.'); });
+  au.addEventListener('waiting', () => { td.textContent = '받는 중…'; });
+  au.addEventListener('playing', paint);
+  au.addEventListener('error', () => { if (!au.getAttribute('src')) return; if (isOpen && cur && again < 2 && !(CACHE[cur.id] || {}).r) { retry(); return; } err('이 휴대폰에서 재생하지 못했어요. 아래 "내려받기"로 들어 주세요.'); });
   q('.apx').addEventListener('click', () => close(false));
   el.addEventListener('click', e => { if (e.target === el) close(false); });
   q('.apd').addEventListener('click', async () => {
